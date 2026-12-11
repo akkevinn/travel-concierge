@@ -83,6 +83,7 @@ body {
 
 /* Only one section shows at a time; the nav switches between them. */
 .section[hidden] { display: none !important; }
+.topnav a[hidden] { display: none !important; }
 @media (max-width: 620px){
   .topbar { padding: 10px 14px; gap: 10px; }
   .brand { display: none; }                   /* back button takes the left slot */

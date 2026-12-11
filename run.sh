@@ -3,7 +3,7 @@
 set -e
 cd "$(dirname "$0")"
 PORT="${1:-8099}"
-echo "🛕  Travel Concierge — Bangkok & Chiang Rai"
+echo "🛕  Travel Concierge: Bangkok & Chiang Rai, Taiwan"
 echo "    Serving at  http://localhost:${PORT}"
 echo "    (Ctrl-C to stop)"
 # open the browser on macOS, then serve

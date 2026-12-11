@@ -1,6 +1,7 @@
-# Travel Concierge: Bangkok & Chiang Rai 🛕
+# Travel Concierge 🛕
 
-An interactive visual planner for an 8-day trip (**14–21 November 2026**).
+Interactive visual planners for our trips: **Bangkok & Chiang Rai** (14–21 November 2026)
+and **Taiwan Escape** (19–28 February 2027).
 Static site, zero build step, works offline except for the map tiles, fonts & images.
 
 ## Run it
@@ -15,8 +16,9 @@ Or just open `index.html` directly in a browser.
 ## What's inside
 
 - **Dashboard ("My Journeys")**: a trip selector landing page with cover-image
-  cards. Bangkok & Chiang Rai opens the full concierge; a Taiwan Escape card is a
-  "coming soon" placeholder. Back button returns to the dashboard (hash-routed).
+  cards, one per trip in `js/trips.js`. A card opens its trip at `?trip=<slug>#trip`
+  (no `?trip` means Bangkok, so old links still work). Back button returns to the
+  dashboard (hash-routed).
 - **Hero**: cover image behind the title, live countdown to departure, trip stats.
 - **Day-by-day itinerary** (8 tabs): each day has its own hero image and a stop
   timeline. Every stop shows an **estimated time**, a description, a concierge tip,
@@ -27,16 +29,19 @@ Or just open `index.html` directly in a browser.
   category filters, "view whole trip", and Google Maps deep-links in each popup.
 - **Don't-miss eats** guide and a **Concierge Notes** panel (weather, temple dress
   code, transport, the Chiang Rai flight hop, money, connectivity, timing).
-- **Packing checklist** with progress bar, persisted in `localStorage`.
+- **Packing checklist** with progress bar, persisted in `localStorage` (hidden for a
+  trip with an empty `PACKING`, like Taiwan for now).
 
 ## Structure
 
 ```
 index.html        markup + CDN links (Leaflet, Google Fonts)
 css/styles.css    dark "concierge" theme (gold + jade)
-js/data.js        the trip model, edit this to change the trip
+js/data.js        categories + the Bangkok trip
+js/data-taiwan.js the Taiwan trip, mirrored from workspace/itinerary-taiwan
+js/trips.js       the trip registry (dashboard order, default trip)
 js/app.js         rendering, dashboard/routing, map, interactivity, persistence
-img/              day1–day8 hero images + bangkok / taiwan covers
+img/              Bangkok day1–day8, Taiwan tw-day1–tw-day10, trip covers
 vercel.json       static deploy config (no build step)
 run.sh            local dev server
 ```

@@ -1,10 +1,22 @@
 /* =====================================================================
    Travel Concierge: app logic
-   Vanilla JS. Depends on data.js (TRIP, CATS, DAYS, FOOD_HIGHLIGHTS,
-   TIPS, PACKING) and Leaflet (window.L).
+   Vanilla JS. Depends on data.js (CATS + the Bangkok trip), any other
+   trip files, trips.js (TRIP_REGISTRY) and Leaflet (window.L).
+   One trip is open per page load, picked by ?trip=<slug>.
    ===================================================================== */
 (function () {
   "use strict";
+
+  /* ----- which trip this page shows -----
+     The names below shadow data.js's Bangkok globals, so the rest of the
+     file reads "the open trip" without knowing which one it is. */
+  const ACTIVE = (() => {
+    const q = new URLSearchParams(location.search).get("trip");
+    return TRIP_REGISTRY.find((t) => t.TRIP.slug === q)
+      || TRIP_REGISTRY.find((t) => t.TRIP.slug === DEFAULT_TRIP);
+  })();
+  const { TRIP, DAYS, FOOD_HIGHLIGHTS, TIPS, PACKING } = ACTIVE;
+  const hasPacking = PACKING.length > 0;
 
   const $  = (sel, ctx = document) => ctx.querySelector(sel);
   const $$ = (sel, ctx = document) => Array.from(ctx.querySelectorAll(sel));
@@ -29,8 +41,9 @@
     set(key, val) { try { localStorage.setItem(key, JSON.stringify(val)); } catch (_) {} },
   };
   // v2: ticks are keyed by person and item name now, not list position.
-  const PACK_KEY    = "tc_pack_v2";
-  const PACK_WHO_KEY = "tc_pack_who_v1";
+  const KEY_NS = TRIP.slug === "bangkok" ? "" : "_" + TRIP.slug;
+  const PACK_KEY    = "tc_pack_v2" + KEY_NS;
+  const PACK_WHO_KEY = "tc_pack_who_v1" + KEY_NS;
   const BRIEF_KEY   = "tc_brief_v1";
   let briefMode = store.get(BRIEF_KEY, false);
   // Stable key tying a stop's card to its map pin.
@@ -84,28 +97,30 @@
      TRIP CLOCK
      Marks each block as done / happening now / still ahead, live.
 
-     Every time in the sheet is local to the trip, and Jakarta and Bangkok
-     are both UTC+7, so block times resolve against that fixed offset
+     Every time in the sheet is local to the trip (TRIP.utcOffset, or a
+     day's own utcOffset, e.g. a departure day still at home), so block
+     times resolve against that fixed offset
      rather than the viewer's timezone. The schedule then reads correctly
      from any device in any country, and because everything derives from
      Date.now() there is nothing to redeploy once the trip starts.
 
      Append ?now=2026-11-16T11:00 to preview any moment of the trip.
      ================================================================= */
-  const TRIP_UTC_OFFSET = 7;          // hours; Jakarta (WIB) and Bangkok (ICT)
+  const TRIP_UTC_OFFSET = TRIP.utcOffset;   // hours
+  const OFFSET_STR = (TRIP_UTC_OFFSET >= 0 ? "+" : "-") + String(Math.abs(TRIP_UTC_OFFSET)).padStart(2, "0") + ":00";
   const AT_RANGE = /^(\d{1,2}):(\d{2})\s*[–-]\s*(\d{1,2}):(\d{2})$/;
   const AT_OPEN  = /^(\d{1,2}):(\d{2})\s*onward$/i;
   const OPEN_TAIL_MS = 3 * 3600 * 1000;  // how long a trailing open block runs
 
-  function wallToEpoch(dateISO, h, m) {
+  function wallToEpoch(dateISO, h, m, off) {
     const [y, mo, d] = dateISO.split("-").map(Number);
-    return Date.UTC(y, mo - 1, d, h - TRIP_UTC_OFFSET, m);
+    return Date.UTC(y, mo - 1, d, h - (off == null ? TRIP_UTC_OFFSET : off), m);
   }
 
   // A frozen clock for previewing, otherwise the real one.
   const previewNow = (() => {
     const q = new URLSearchParams(location.search).get("now");
-    const t = q ? Date.parse(/Z|[+-]\d{2}:?\d{2}$/.test(q) ? q : q + "+07:00") : NaN;
+    const t = q ? Date.parse(/Z|[+-]\d{2}:?\d{2}$/.test(q) ? q : q + OFFSET_STR) : NaN;
     return isNaN(t) ? null : t;
   })();
   const nowMs = () => (previewNow == null ? Date.now() : previewNow);
@@ -116,9 +131,10 @@
     const flat = [];
     DAYS.forEach((d) => d.plan.forEach((it) => {
       const at = (it.at || "").trim();
+      const off = d.utcOffset;
       let m = AT_RANGE.exec(at);
-      if (m) it._t = { start: wallToEpoch(d.dateISO, +m[1], +m[2]), end: wallToEpoch(d.dateISO, +m[3], +m[4]) };
-      else if ((m = AT_OPEN.exec(at))) it._t = { start: wallToEpoch(d.dateISO, +m[1], +m[2]), end: null };
+      if (m) it._t = { start: wallToEpoch(d.dateISO, +m[1], +m[2], off), end: wallToEpoch(d.dateISO, +m[3], +m[4], off) };
+      else if ((m = AT_OPEN.exec(at))) it._t = { start: wallToEpoch(d.dateISO, +m[1], +m[2], off), end: null };
       else it._t = null;
       flat.push(it);
     }));
@@ -250,7 +266,7 @@
 
   function popupHtml(s) {
     const c = CATS[s.cat] || { label: s.cat };
-    const gmaps = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(placeName(s) + " Thailand")}`;
+    const gmaps = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(placeName(s) + " " + (s.country || TRIP.country))}`;
     return `
       <div class="lp">
         <div class="lp-cat">${esc(c.label)}</div>
@@ -264,7 +280,7 @@
 
   function initMap() {
     map = L.map("leaflet", { scrollWheelZoom: false, zoomControl: true })
-      .setView([15.5, 100.5], 6);
+      .setView(TRIP.mapCenter, TRIP.mapZoom);
 
     // Two free, keyless base layers: a clean street map + satellite (with labels).
     // CARTO's basemaps started requiring an API key and now serve a watermarked
@@ -620,8 +636,8 @@
   /* One list per person, shown one at a time behind a switch. The choice is
      remembered, so each phone opens straight to its owner's list. */
   let packed = new Set(store.get(PACK_KEY, []));
-  let packWho = store.get(PACK_WHO_KEY, PACKING[0].who);
-  if (!PACKING.some((p) => p.who === packWho)) packWho = PACKING[0].who;
+  let packWho = hasPacking ? store.get(PACK_WHO_KEY, PACKING[0].who) : null;
+  if (hasPacking && !PACKING.some((p) => p.who === packWho)) packWho = PACKING[0].who;
   const packId = (who, item) => `${who}::${item}`;
   const packer = () => PACKING.find((p) => p.who === packWho);
   const packItems = (p) => p.groups.flatMap((g) => g.items);
@@ -682,7 +698,7 @@
     updatePackBar();
   }
   // Reset clears only the list on screen, never the other person's ticks.
-  $("#resetPack").addEventListener("click", () => {
+  if (hasPacking) $("#resetPack").addEventListener("click", () => {
     const p = packer();
     packItems(p).forEach((it) => packed.delete(packId(p.who, it)));
     store.set(PACK_KEY, [...packed]);
@@ -702,9 +718,9 @@
   /* =================================================================
      DASHBOARD ("My Journeys") + view routing
      ================================================================= */
-  function fmtTripDates() {
-    const a = new Date(TRIP.startISO + "T00:00:00");
-    const b = new Date(TRIP.endISO + "T00:00:00");
+  function fmtTripDates(T) {
+    const a = new Date(T.startISO + "T00:00:00");
+    const b = new Date(T.endISO + "T00:00:00");
     return a.getDate() + "–" + b.getDate() + " " +
       b.toLocaleDateString("en-GB", { month: "long", year: "numeric" });
   }
@@ -726,12 +742,14 @@
 
   function renderDashboard() {
     const grid = $("#dashGrid");
-    const bkk = tripCard({ title: TRIP.title, dateLabel: fmtTripDates(), subtitle: TRIP.subtitle, cover: TRIP.cover }, false);
-    bkk.addEventListener("click", enterTrip);
-    grid.appendChild(bkk);
-    OTHER_TRIPS.forEach((t) => {
-      const card = tripCard(t, !!t.comingSoon);
-      if (!t.comingSoon) card.addEventListener("click", enterTrip);
+    TRIP_REGISTRY.forEach((t) => {
+      const T = t.TRIP;
+      const card = tripCard({ title: T.title, dateLabel: fmtTripDates(T), subtitle: T.subtitle, cover: T.cover }, false);
+      // The open trip just switches view; any other trip reloads with its slug.
+      card.addEventListener("click", () => {
+        if (T.slug === TRIP.slug) enterTrip();
+        else location.href = "?trip=" + encodeURIComponent(T.slug) + "#trip";
+      });
       grid.appendChild(card);
     });
   }
@@ -801,7 +819,25 @@
   /* =================================================================
      BOOT
      ================================================================= */
+  function applyTripText() {
+    document.title = `${TRIP.title} · Travel Concierge`;
+    const md = document.querySelector('meta[name="description"]');
+    if (md && TRIP.metaDescription) md.setAttribute("content", TRIP.metaDescription);
+    // These fields are authored in the data files (trusted), and may carry markup.
+    const set = (id, html) => { const n = document.getElementById(id); if (n && html) n.innerHTML = html; };
+    set("brandText", TRIP.brand);
+    set("heroEyebrow", TRIP.eyebrow);
+    set("heroTitle", TRIP.heroHtml || esc(TRIP.title));
+    set("footerTrip", TRIP.footer);
+    if (!hasPacking) {
+      const sec = document.getElementById("pack");
+      if (sec) sec.hidden = true;
+      $$('.topnav a[href="#pack"]').forEach((a) => { a.hidden = true; });
+    }
+  }
+
   function boot() {
+    applyTripText();
     // hero cover image (trip cover, faded behind the title)
     const hb = $("#heroBg");
     if (hb && TRIP.cover) hb.style.backgroundImage = `url("${absUrl(TRIP.cover)}")`;
@@ -824,7 +860,7 @@
 
     renderFood();
     renderTips();
-    renderPacking();
+    if (hasPacking) renderPacking();
 
     renderDashboard();
     $("#backBtn").addEventListener("click", showDashboard);

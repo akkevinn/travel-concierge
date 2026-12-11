@@ -25,19 +25,17 @@ const TRIP = {
   cover: "img/bangkok.png",
   travellers: "Antonio & Oliv",
   pax: 2,
+  slug: "bangkok",
+  heroHtml: "Bangkok <span class=\"amp\">&amp;</span> Chiang Rai",
+  eyebrow: "14 – 21 November 2026 · 8 days · 2 cities",
+  brand: "BKK&amp;CNX",
+  utcOffset: 7,
+  country: "Thailand",
+  mapCenter: [15.5, 100.5],
+  mapZoom: 6,
+  footer: "Bangkok &amp; Chiang Rai · Nov 2026",
+  metaDescription: "Interactive visual planner for an 8-day Bangkok & Chiang Rai journey, 14–21 November 2026.",
 };
-
-/* Other journeys shown on the dashboard (itinerary not built yet). */
-const OTHER_TRIPS = [
-  {
-    id: "taiwan-2027",
-    title: "Taiwan Escape",
-    dateLabel: "19 Feb – 1 Mar 2027",
-    subtitle: "A journey through night markets, mountains & modern marvels.",
-    cover: "img/taiwan.png",
-    comingSoon: true,
-  },
-];
 
 /* Category metadata: color + emoji marker + label.
    The first eight carry map pins and filter chips; `transit` and `prep`
